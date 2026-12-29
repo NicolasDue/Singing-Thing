@@ -72,6 +72,11 @@ def spell(word: str, labels: dict[str, int]) -> list[int]:
     return [labels[c] for c in w if c in labels and c not in "-*"]
 
 
+def frames_needed(tokens: list[int]) -> int:
+    """Fewest frames CTC can align `tokens` in: one each, a blank between equal neighbours."""
+    return len(tokens) + sum(a == b for a, b in zip(tokens, tokens[1:], strict=False))
+
+
 def emissions(mono16k: np.ndarray, model, device: str) -> np.ndarray:
     """Per-frame letter log-probabilities for the whole recording, computed in chunks."""
     import torch
@@ -276,7 +281,7 @@ def align_words(
         piece = em[f0:f1]
         if len(tokens) <= 2:
             return found
-        if len(tokens) > piece.shape[0]:
+        if frames_needed(tokens) > piece.shape[0]:
             raise SingfitError("the lyrics are longer than the recording can hold")
         path, scores = torchaudio.functional.forced_align(
             torch.from_numpy(piece)[None], torch.tensor([tokens], dtype=torch.int32), blank=0
