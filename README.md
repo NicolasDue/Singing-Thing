@@ -422,6 +422,32 @@ rows after every calibration, and the page uses it to set the delay again every 
 The − / + buttons and **Fix mic delay** add a correction on top, kept per pair of devices.
 Delete the file to start over.
 
+## Desktop app
+
+The karaoke can be built as an app that needs neither Python nor a terminal. It plays songs that
+are already prepared; preparing them needs ffmpeg and several GB of models, and stays with
+`make prepare`.
+
+```sh
+make app       # for this computer: dist/Singfit-<version>-<arch>.dmg on a Mac, .exe on Windows
+make windows   # the Windows .exe, from a Mac: built on GitHub's Windows machine, fetched to dist/
+make pack      # dist/songs.zip: your prepared songs, for the app
+```
+
+A Windows program cannot be built on a Mac, so `make windows` runs
+`.github/workflows/windows.yml` on the pushed commit with `gh`. GitHub only lets a workflow be
+started once its file is on the default branch. On Windows without `make`, run the command under
+`app:` in the `Makefile`. A `.dmg` built on an Apple-silicon Mac does not run on Intel ones.
+
+The app opens a small window and the karaoke in the browser. It reads the songs in the `Singfit`
+folder inside your Music folder (**Songs folder** opens it): unzip `songs.zip` there and press
+**Reload**. Use the zip, not a copy of `songs/generated/`: it holds the measurements of the
+original voice that the scores are graded against. `voice.json` and `singfit.toml` are used if
+you put them there. The songs are not part of the app; the recordings are not ours to give away.
+
+The app is not signed. The first time, macOS wants it allowed under System Settings > Privacy &
+Security (**Open Anyway**), and Windows shows SmartScreen (**More info**, **Run anyway**).
+
 ## Checking a sing-along against the melody
 
 If you recorded yourself singing along with the record, you can measure how closely you

@@ -3,7 +3,7 @@
 PROFILE := $(if $(wildcard voice.json),--profile voice.json,)
 CONFIG := $(if $(wildcard singfit.toml),--config singfit.toml,)
 
-.PHONY: all sing prepare themes retheme test
+.PHONY: all sing prepare themes retheme pack app windows test
 
 all: prepare sing
 
@@ -29,6 +29,18 @@ retheme:
 # Open the karaoke with every prepared song.
 sing:
 	uv run singfit karaoke songs/generated $(PROFILE) $(CONFIG)
+
+# Zip the prepared songs for the desktop app (dist/songs.zip).
+pack:
+	uv run singfit pack songs/generated $(CONFIG)
+
+# Build the desktop app for this computer: a .dmg on a Mac, an .exe on Windows (in dist/).
+app:
+	uv run --isolated --no-default-groups --group app python packaging/build.py
+
+# Build the Windows .exe from a Mac, on GitHub's Windows machine (in dist/). Push first.
+windows:
+	sh packaging/windows.sh
 
 test:
 	uv run ruff check . && uv run pytest -q

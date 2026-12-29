@@ -36,6 +36,7 @@ theme = [
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.5"]
+app = ["pyinstaller>=6.11"]  # builds the desktop app (make app)
 
 [build-system]
 requires = ["hatchling"]

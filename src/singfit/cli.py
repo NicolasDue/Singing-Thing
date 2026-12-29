@@ -5,6 +5,8 @@ from __future__ import annotations
 import errno
 import json
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -369,6 +371,69 @@ def prepare(
         raise typer.Exit(1)
 
 
+@contextmanager
+def _song_bar(
+    title: str, total: int
+) -> Iterator[tuple[Callable[[Path], None], Callable[[SongParseError], None]]]:
+    """A progress bar over songs: what to call before each song, and for one that is skipped."""
+    from rich.progress import (
+        BarColumn,
+        MofNCompleteColumn,
+        Progress,
+        TextColumn,
+        TimeRemainingColumn,
+    )
+
+    with Progress(
+        TextColumn(title),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TimeRemainingColumn(),
+        TextColumn("[dim]{task.description}"),
+        console=err,
+        transient=True,
+    ) as bar:
+        task = bar.add_task("", total=total)
+        begun = 0
+
+        def on_song(path: Path) -> None:
+            nonlocal begun
+            bar.update(task, description=path.stem, completed=begun)
+            begun += 1
+
+        def on_skip(e: SongParseError) -> None:
+            bar.console.print(f"[yellow]Skipped[/yellow] {e}")
+
+        yield on_song, on_skip
+
+
+@app.command()
+def pack(
+    songs: Annotated[
+        list[Path], typer.Argument(help="Prepared songs: files or directories, as for karaoke.")
+    ],
+    output: Annotated[
+        Path, typer.Option("-o", "--output", help="Where to write the zip.")
+    ] = Path("dist/songs.zip"),
+    config: ConfigOpt = None,
+) -> None:
+    """Zip prepared songs for the desktop app: music, notes, lyrics and measurements."""
+    from .karaoke.heard import original_targets
+    from .karaoke.load import pack_songs
+
+    try:
+        cfg = Config.load(config)
+        paths = discover_songs(songs)
+        with _song_bar("Packing songs", len(paths)) as (on_song, on_skip):
+            count = pack_songs(paths, output, cfg, original_targets, on_song, on_skip)
+        if not count:
+            output.unlink(missing_ok=True)
+            raise SingfitError("no song could be loaded")
+    except (SingfitError, OSError) as e:
+        _fail(e)
+    console.print(f"{count} song(s) in {output} ({output.stat().st_size / 1e6:.0f} MB)")
+
+
 @app.command()
 def karaoke(
     songs: Annotated[
@@ -394,64 +459,25 @@ def karaoke(
     """Sing along in the browser: melody, lyrics and your live pitch from the microphone."""
     import webbrowser
 
-    from rich.progress import (
-        BarColumn,
-        MofNCompleteColumn,
-        Progress,
-        TextColumn,
-        TimeRemainingColumn,
-    )
-
     from .karaoke.delay import DEFAULT_STORE
     from .karaoke.heard import original_targets
     from .karaoke.history import DEFAULT_STORE as SCORES
     from .karaoke.history import FLAGS_STORE
-    from .karaoke.server import build_page, make_server, song_payload
-    from .songs.from_audio import instrumental_for, vocals_for
-    from .songs.library import THEME_SUFFIX
-    from .songs.theme import load_theme
+    from .karaoke.load import load_payloads
+    from .karaoke.server import build_page, make_server
 
     try:
         cfg = Config.load(config)
         prof = VoiceProfile.load(profile_path) if profile_path else None
-        payloads = []
-        audio_files: list[Path] = []
         paths = discover_songs(songs)
-        with Progress(
-            TextColumn("Loading songs"),
-            BarColumn(),
-            MofNCompleteColumn(),
-            TimeRemainingColumn(),
-            TextColumn("[dim]{task.description}"),
-            console=err,
-            transient=True,
-        ) as bar:
-            task = bar.add_task("", total=len(paths))
-            for path in paths:
-                bar.update(task, description=path.stem)
-                try:
-                    song = load_song(path, ParseOptions(config=cfg.songs, track=track))
-                except SongParseError as e:
-                    bar.console.print(f"[yellow]Skipped[/yellow] {e}")
-                    bar.advance(task)
-                    continue
-                voice = vocals_for(path)
-                # The original voice's pitch line, syllables and loudness: cached, so slow
-                # only the first time after a song is prepared.
-                heard = original_targets(voice, song.notes) if voice is not None else {}
-                data = song_payload(song, profile=prof, config=cfg, **heard)
-                theme = load_theme(path.with_name(path.stem + THEME_SUFFIX))
-                if theme is not None:
-                    data["theme"] = theme
-                backing = instrumental_for(path)
-                if backing is not None:
-                    data["audio"] = f"/audio/{len(audio_files)}"
-                    audio_files.append(backing)
-                payloads.append(data)
-                bar.advance(task)
+        with _song_bar("Loading songs", len(paths)) as (on_song, on_skip):
+            # The original voice's pitch line, syllables and loudness: cached, so slow only the
+            # first time after a song is prepared.
+            payloads, audio_files = load_payloads(
+                paths, cfg, prof, track, original_targets, on_song, on_skip
+            )
         if not payloads:
             raise SingfitError("no song could be loaded")
-        payloads.sort(key=lambda p: (not p.get("audio"), not p["lines"], p["title"].lower()))
         try:
             server = make_server(
                 build_page(payloads), port, audio_files, DEFAULT_STORE, SCORES, FLAGS_STORE

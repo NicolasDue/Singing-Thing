@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+build/
 
 # Third-party song files (downloaded, not ours to redistribute)
 songs/catalog/midi/
