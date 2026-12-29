@@ -747,7 +747,7 @@ function loadSong(i) {
   lines = song.lines; showAt = lineTimes(lines); shownLine = -2;
   lineNotes = lines.map((l, k) => notes.filter(n => n.t >= l[0][0] - 0.05 && (k + 1 >= lines.length || n.t < lines[k + 1][0][0] - 0.05)));
   lineEnds = lineNotes.map((ns, k) => ns.length ? ns[ns.length - 1].t + ns[ns.length - 1].d : lines[k][0][0]);
-  poppedLine = -1; pops = []; sparks = []; rings = [];
+  poppedLine = -1; pops = []; sparks = []; rings = []; ball = null;
   sections = lines.filter((l, k) => k > 0 && l[0][0] - lines[k - 1][lines[k - 1].length - 1][0] >= 7).map(l => l[0][0] - 1);
   phrases = splitPhrases(song.onsets && song.onsets.length ? song.onsets : notes.map(n => n.t));
   otherSounds(phrases, song.others);
@@ -1018,7 +1018,7 @@ function frame(ts) {
   if (ctx && ts - lastTune > 1000) { lastTune = ts; tuneDelay(); }   // the delay follows the computer
   const t = now();
   let midi = null;
-  if (analyser) {
+  if (analyser && buf) {   // buf comes a moment after the analyser, while the microphone starts
     analyser.getFloatTimeDomainData(buf);
     const fresh = Math.round((ctx.currentTime - lastCtx) * ctx.sampleRate), end = ctx.currentTime;
     lastCtx = end;
@@ -1267,16 +1267,16 @@ function updateTiming() {
   $("delayFit").hidden = ms == null || Math.abs(ms) < 15;
 }
 /* `sight`: the picture's delay on another screen, with a silent flash; otherwise the mic delay,
-   with a click. The first needs the second, so for new devices both run, one after the other. */
-async function openCalib(sight = false) {
+   with a click. The first is the difference between the two, so Sync runs both in one sitting
+   (`thenSight`), and the flash is compared with the clicks just heard (`heard`) rather than with
+   the delay model's figure: the same person minutes apart is closer than on different days. */
+async function openCalib(sight = false, heard = null, thenSight = false) {
   stop();
   if (!(await ensureAudio())) return;
   if (ctx.state === "suspended") await ctx.resume();
-  const thenSight = sight && !calibrated();
-  if (thenSight) sight = false;
   const out = ctx.createGain(); out.gain.value = 0.6; out.connect(ctx.destination);
   const every = CLICK_EVERY_S * (sight ? SIGHT_BEATS : 1);
-  calib = { out, sight, thenSight, every, min: sight ? SIGHT_MIN : CALIB_MIN, first: ctx.currentTime + 0.4 + every, clicks: 0, taken: new Set(), offsets: [] };
+  calib = { out, sight, thenSight, heard, every, min: sight ? SIGHT_MIN : CALIB_MIN, first: ctx.currentTime + 0.4 + every, clicks: 0, taken: new Set(), offsets: [] };
   tuneCast();
   $("calibTitle").textContent = sight ? "Sync the other screen" : "Set your delay";
   $("calibHow").innerHTML = sight ? "Watch this circle <b>on the other screen</b>. It counts 3, 2, 1: say <b>“ta”</b> (or clap) exactly when it lights up with “ta”. There is no sound."
@@ -1288,11 +1288,11 @@ async function openCalib(sight = false) {
 }
 function closeCalib(save) {   // true: save, false: skip, null: leave everything as it was
   if (!calib) return;
-  const r = delayFrom(calib.offsets), { sight, thenSight, min } = calib;
+  const r = delayFrom(calib.offsets), { sight, thenSight, heard, min } = calib;
   calib.out.disconnect(); calib = null; $("calib").hidden = true; tuneCast();
   if (sight) {
     if (save && r.n >= min) {
-      setScreen(true, screenDelayFrom(r.delay, micDelay, soundOut()));
+      setScreen(true, screenDelayFrom(r.delay, heard ?? micDelay, soundOut()));
       $("msg").textContent = "Screen delay set to " + Math.round(screenDelay * 1000) + " ms: the picture now runs that much ahead. Press Play.";
     }
     return;
@@ -1302,7 +1302,7 @@ function closeCalib(save) {   // true: save, false: skip, null: leave everything
     skipped.push(deviceKey()); store("singfit.delaySkipped", skipped);
   }
   $("msg").textContent = calibrated() ? "Delay set to " + Math.round(micDelay * 1000) + " ms. Press Play." : "";
-  if (thenSight && save != null) openCalib(true);
+  if (thenSight && save != null) openCalib(true, save && r.n >= min ? r.delay : null);
 }
 function calibStep(heard, nowT) {
   while (calib.first + calib.clicks * calib.every < nowT + 1) {   // keep a second of clicks scheduled
@@ -1597,6 +1597,17 @@ function sungLoudColour(off, hide) {
   if (hide) return off != null && off <= LOUD_NEAR_DB ? COL.hit : COL.accent;
   return off == null ? COL.dim : off <= LOUD_NEAR_DB ? COL.hit : off <= 2 * LOUD_NEAR_DB ? COL.near : COL.off;
 }
+/* The ball at the tip of your voice. While you are heard it glides to your pitch, bright; when you
+   are not (a breath, a consonant, a reading the detector dropped) it stays where it was and fades
+   to a dim state. `lit` is how bright, 0 to 1. Only the drawing is smoothed, never what is scored. */
+const BALL_GLIDE_S = 0.04, BALL_LIGHT_S = 0.06, BALL_FADE_S = 0.3, BALL_DIM = 0.55;
+let ball = null;   // { m, lit, c }; none until you are first heard
+function moveBall(b, shown, c, dt) {
+  const near = tau => 1 - Math.exp(-dt / tau);
+  if (shown == null) return b && { ...b, lit: b.lit * (1 - near(BALL_FADE_S)) };
+  if (!b) return { m: shown, lit: near(BALL_LIGHT_S), c };
+  return { m: b.m + (shown - b.m) * near(BALL_GLIDE_S), lit: b.lit + (1 - b.lit) * near(BALL_LIGHT_S), c };
+}
 function draw(t, shown, diff, target, lead) {
   if (!W || !notes) return;
   const GUT = 44, rows = hi - lo + 1, rowH = (H - 122) / rows;
@@ -1731,13 +1742,15 @@ function draw(t, shown, diff, target, lead) {
   rings = rings.filter(r => performance.now() - r.born < 700);
   g.strokeStyle = FX > 0 ? mix(COL.text, COL.hit, heat) : COL.text; g.globalAlpha = 0.5 + 0.4 * heat; g.lineWidth = 1.5 + Math.min(1.5, FX) * (2.5 * heat + 2 * kick);
   g.beginPath(); g.moveTo(px, 0); g.lineTo(px, H - 4); g.stroke(); g.globalAlpha = 1;
-  if (shown != null) {
+  // Blind: sparks still say nothing while you sing; the colour says only hit or not.
+  ball = moveBall(ball, shown, shown == null || !target ? COL.accent : sungColour(Math.abs(diff), hide),
+    Math.min(0.1, (performance.now() - (draw.at || performance.now())) / 1000));
+  if (ball && !replay) {
     const tx = Math.max(GUT, x(t - Math.max(0, lead)));   // your voice is live: it does not run ahead with the picture
-    // Blind: sparks still say nothing while you sing; the colour says only hit or not.
-    const c = !target ? COL.accent : sungColour(Math.abs(diff), hide);
-    const yy = Math.max(8, Math.min(H - 118, y(shown)));
+    const c = ball.c, faded = mix(COL.dim, c, ball.lit), light = BALL_DIM + (1 - BALL_DIM) * ball.lit;
+    const yy = Math.max(8, Math.min(H - 118, y(ball.m)));
     const rider = catMode ? "\u{1F431}" : songTheme() ? songTheme().emoji : null;
-    if (FX > 0 && playing && !replay && target && !hide) {   // sparks: more of them the closer you are and the longer you have kept it up
+    if (shown != null && FX > 0 && playing && target && !hide) {   // sparks: more of them the closer you are and the longer you have kept it up
       const near = closeness(diff), nowMs = performance.now();
       sparkDue += FX * near * (8 + 50 * heat) * Math.min(0.1, (nowMs - (draw.at || nowMs)) / 1000);
       for (; sparkDue >= 1 && sparks.length < 300 * FX; sparkDue--) {
@@ -1752,16 +1765,17 @@ function draw(t, shown, diff, target, lead) {
     }
     if (FX >= FULL && holdS > 0.15 && !hide) {   // a held note charges a ring around you, wider the longer you hold it
       const h = Math.min(1, holdS / 3);
-      g.strokeStyle = c; g.lineWidth = 2 + 2 * h; g.globalAlpha = Math.min(1, FX) * (0.25 + 0.5 * h);
+      g.strokeStyle = faded; g.lineWidth = 2 + 2 * h; g.globalAlpha = ball.lit * Math.min(1, FX) * (0.25 + 0.5 * h);
       g.beginPath(); g.arc(tx, yy, 20 + 26 * h + 2 * Math.sin(performance.now() / 70), 0, 7); g.stroke();
     }
-    g.fillStyle = c; g.globalAlpha = 0.25 + 0.2 * heat; g.beginPath(); g.arc(tx, yy, 13 * (1 + 0.7 * heat), 0, 7); g.fill();
-    g.globalAlpha = 1;
+    g.fillStyle = faded; g.globalAlpha = light * (0.25 + 0.2 * heat); g.beginPath(); g.arc(tx, yy, 13 * (1 + 0.7 * heat), 0, 7); g.fill();
+    g.globalAlpha = light;
     if (rider) {   // the cat (or the song's emoji) rides the tip of your voice; its halo still says how close you are
       g.font = Math.round(28 * (1 + 0.35 * heat * Math.min(2, FX))) + "px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
       g.textAlign = "center"; g.textBaseline = "middle";
       g.save(); g.translate(tx, yy + 1); g.rotate(wild() * heat * performance.now() / 160); g.fillText(rider, 0, 0); g.restore();   // CRAZY: it spins when hot
     } else { g.beginPath(); g.arc(tx, yy, 6 * (1 + 0.35 * heat), 0, 7); g.fill(); }
+    g.globalAlpha = 1;
   }
   const nowMs = performance.now(), step = Math.min(0.1, (nowMs - (draw.at || nowMs)) / 1000); draw.at = nowMs;
   sparks = sparks.filter(p => nowMs - p.born < p.life && p.x > GUT);
@@ -1951,12 +1965,12 @@ try { trims = JSON.parse(localStorage.getItem("singfit.delayTrim")) || {}; skipp
 $("recalibrate").onclick = () => { showMore(false); openCalib(); };
 $("calibDone").onclick = () => closeCalib(true);
 $("calibSkip").onclick = () => closeCalib(false);
-$("calibAgain").onclick = () => { const sight = calib.sight || calib.thenSight; closeCalib(null); openCalib(sight); };
+$("calibAgain").onclick = () => { const sync = calib.sight || calib.thenSight; closeCalib(null); openCalib(false, null, sync); };
 $("castBtn").onclick = toggleCast;
 $("cast").value = localStorage.getItem("singfit.cast") || 80;
 $("cast").oninput = e => { localStorage.setItem("singfit.cast", e.target.value); tuneCast(); };
 try { const kept = JSON.parse(localStorage.getItem("singfit.screen")); if (kept) setScreen(!!kept.on, kept.delay); } catch (e) {}
-const syncScreen = () => { showMore(false); openCalib(true); };
+const syncScreen = () => { showMore(false); openCalib(false, null, true); };
 $("screenSync").onclick = syncScreen;
 $("screenBtn").onclick = () => screenDelay == null ? syncScreen() : setScreen(!screenOn, screenDelay);
 $("screenDown").onclick = () => setScreen(true, clampScreen((screenDelay || 0) - 0.02));

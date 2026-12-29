@@ -89,3 +89,35 @@ def test_blind_trail_is_green_only_where_the_note_is_hit(tmp_path):
     # the loudness lane: green within 3 dB of the singer's line, accent beyond it
     assert got["loud"] == [["accent", "dim"], ["hit", "hit"], ["hit", "hit"],
                            ["accent", "near"], ["accent", "near"], ["accent", "off"]]
+
+
+BALL = """
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[2], "utf8");
+const cut = html.slice(html.indexOf("const BALL_GLIDE_S"), html.indexOf("function draw("));
+const { moveBall } = new Function(cut + "; return { moveBall };")();
+const run = (b, shown, s) => {
+  for (let i = 0; i < Math.round(s * 60); i++) b = moveBall(b, shown, "c", 1 / 60);
+  return b;
+};
+const sung = run(null, 60, 0.5), blink = run(sung, null, 1 / 60), quiet = run(sung, null, 2);
+console.log(JSON.stringify({ before: run(null, null, 1), sung, blink, quiet,
+  step: run(quiet, 64, 1 / 60), back: run(quiet, 64, 0.5) }));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's script")
+def test_the_ball_stays_and_dims_when_the_voice_is_not_heard(tmp_path):
+    (tmp_path / "ball.js").write_text(BALL)
+    page = resources.files("singfit.karaoke") / "page.html"
+    out = subprocess.run(
+        ["node", str(tmp_path / "ball.js"), str(page)], capture_output=True, text=True
+    )
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert got["before"] is None  # nothing to show until a voice is heard
+    assert got["sung"]["lit"] > 0.99
+    assert got["blink"]["lit"] > 0.9  # one missed reading hardly shows
+    assert got["quiet"]["m"] == got["sung"]["m"] and got["quiet"]["lit"] < 0.01
+    assert 60 < got["step"]["m"] < 64  # it glides to the new pitch, without a jump
+    assert got["back"]["m"] == pytest.approx(64, abs=0.01) and got["back"]["lit"] > 0.99

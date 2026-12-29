@@ -96,7 +96,8 @@ singfit karaoke songs/catalog/vocals --profile voice.json
 
 Opens a page in your browser (served from your own machine) with a song picker. It shows the
 melody as scrolling bars, the lyrics when the file has them, and the pitch of your microphone
-as a line drawn over the bars: green within half a semitone of the note, amber within a
+as a line drawn over the bars, with a ball at its tip that dims and stays in place while you
+are not heard. The line is green within half a semitone of the note, amber within a
 semitone, red beyond. The header shows the note you are singing, whether you are flat or
 sharp, and your pitch score.
 
@@ -446,9 +447,11 @@ Delete the file to start over.
 while the music plays from here, the picture arrives late. **Sync** under **Options** measures
 by how much, with the same test as the mic delay but a silent flash in place of the click: watch
 the circle on the other screen, and say "ta" when it lights up after 3, 2, 1. The microphone's
-own delay is in both tests and cancels out. The notes and lyrics are then drawn that much ahead,
-so that they reach the other screen with the music; delays up to 1.8 s can be measured. If your
-mic delay is not known yet, that test runs first. **Other screen** turns it off when you go back
+own delay is in both tests and cancels out, so Sync runs the click test first and the flash test
+straight after, and compares the two. The notes and lyrics are then drawn that much ahead, so
+that they reach the other screen with the music; delays up to 1.8 s can be measured. Your own
+voice cannot run ahead: its marker reaches the other screen late by that screen's delay.
+**Other screen** turns it off when you go back
 to this one, and − and + nudge it. Scores are not affected.
 
 ## Desktop app
