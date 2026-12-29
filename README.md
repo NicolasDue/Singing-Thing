@@ -119,7 +119,8 @@ run on the isolated original voice when the karaoke starts.
   its symbol and, once you have finished it, your best score and how many times you sang it.
   The song open when you left is open when you come back.
 - **Options** (bottom right) holds what is set once and left alone: Pitch line, Any octave,
-  Song theme, Visualizer, Cat mode, the mic delay with **Calibrate**, and the list of keys.
+  Song theme, Visualizer, Cat mode, the mic delay with **Calibrate**, the delay of another screen
+  with **Sync**, and the list of keys.
 - **Visualizer** (on by default): the music drives a MilkDrop visualizer (Winamp's, as
   [Butterchurn](https://github.com/jberg/butterchurn) runs it in the browser) behind the
   notes, barely visible, starting at the first Start. A random classic preset per song, blending
@@ -145,8 +146,27 @@ run on the isolated original voice when the karaoke starts.
 - **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
   `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,
   and "Your best key" jumps to the easiest key.
+- **Blind mode** (the button in the bottom row): sing from memory. The notes, the pitch line, the
+  volume and the rhythm marks are hidden, as are the countdowns and the tuner's needle; the lyrics
+  stay. Your own voice is drawn in the theme's accent colour, turning green while you are on
+  the note (within half a semitone) and, in the loudness lane, while your volume follows the
+  singer's (within 3 dB, your usual level taken out): hitting is felt as it happens, but how far
+  off you are is still not shown. A note is shown only once it is behind the playhead, and only if you sang it too far
+  off: its pitch when your pitch on it earns less than half credit (half a semitone off), the
+  singer's volume over it when yours was more than 5 dB from it (your usual level taken out, once
+  you have been heard for 5 s). Each shows only itself, and a note you did not sing shows
+  nothing. A note longer than a second is judged from its first second on. The rhythm is still
+  scored but never shown: its measure has to get better first. Blind takes have their own bests
+  and charts (`"blind": true` in the scores file), turning the mode on or off starts the score
+  again, and a replay shows everything.
 - **Guide**: a synthetic tone plays the melody. Wear headphones, or the microphone hears the
   guide and scores it as you. Set it to 0 to sing unaccompanied.
+- **Broadcast voice** (bottom row): plays your microphone out loud with the music, through the
+  computer's sound output, with its own volume. It is off each time the page opens, and silent
+  during a replay or a calibration. You hear yourself late by the mic delay, so it suits wired
+  or built-in sound better than Bluetooth. With speakers, keep the microphone away from them:
+  it can howl (a limiter holds it down), and the microphone hears the speakers as well as you,
+  which can upset the scores.
 - **Any octave**: on by default, so singing an octave below the melody counts as right.
 - **Pitch line** (on by default, for songs prepared from a recording; the button turns it off): the target becomes the original singer's
   pitch as it moves, slides and bends included, drawn as a line with the notes faint behind it,
@@ -421,6 +441,15 @@ rows after every calibration, and the page uses it to set the delay again every 
 
 The − / + buttons and **Fix mic delay** add a correction on top, kept per pair of devices.
 Delete the file to start over.
+
+**Another screen.** If you watch the page on another device (a TV, a cast or a shared screen)
+while the music plays from here, the picture arrives late. **Sync** under **Options** measures
+by how much, with the same test as the mic delay but a silent flash in place of the click: watch
+the circle on the other screen, and say "ta" when it lights up after 3, 2, 1. The microphone's
+own delay is in both tests and cancels out. The notes and lyrics are then drawn that much ahead,
+so that they reach the other screen with the music; delays up to 1.8 s can be measured. If your
+mic delay is not known yet, that test runs first. **Other screen** turns it off when you go back
+to this one, and − and + nudge it. Scores are not affected.
 
 ## Desktop app
 
