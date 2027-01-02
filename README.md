@@ -1,222 +1,49 @@
 # singfit
 
-Profile your singing voice from recordings, then rank songs by how easy they would be for you
-to sing. Each song gets its best transposition and a score breakdown.
+Karaoke for your own music, in the browser. Give it a recording and it takes the lead singer
+out, works out the notes and the words, and lets you sing over the instrumental while it shows
+your pitch live and scores you against the original singer.
 
-This is a prototype: it uses pitch and timing only. The design (`DESIGN.md`) leaves room for
-timbre.
+- **Any song you have.** A recording alone is enough: the voice is separated, the melody read
+  from it, and the lyrics heard and timed word by word. Lyrics or a MIDI file make it better.
+- **Scored against the real singer**, not a piano roll: pitch, timing, flow and dynamics.
+- **Blind mode** to sing from memory, and a **replay** of your take with your own voice.
+- **Looks that answer your singing**: effects, a music visualizer, and colours for each song.
+- **Runs on your computer.** Songs are processed there and your voice stays there. Only the
+  optional song themes send anything out: a song's name and lyrics, to Mistral or Claude.
+- **Finds songs that suit you.** It can also profile your voice, start each song in a key for
+  you, and rank songs by how easy they would be for you ([below](#songs-that-suit-your-voice)).
 
-## Install
+## Quick start
 
-Needs [uv](https://docs.astral.sh/uv/). `ffmpeg` is optional; it is used to decode formats such
-as m4a that the default audio library can't read.
-
-```sh
-uv sync
-uv run singfit --help
-```
-
-## Try it without real data
-
-```sh
-uv run singfit demo
-```
-
-This synthesises a singer with a known range, profiles their "recordings", ranks six demo
-songs that are each hard in a different way, and checks the expected outcomes. Add
-`--keep DIR` to keep the generated audio and song files.
-
-## Use it
+Needs [uv](https://docs.astral.sh/uv/), `make` and `ffmpeg`. Preparing songs downloads several
+GB of packages and models the first time.
 
 ```sh
-# 1. Build your profile from recordings of you singing (solo voice, any common audio format)
-uv run singfit profile take1.wav take2.m4a -o voice.json
-
-# 2. Look at it
-uv run singfit show voice.json
-
-# 3. Rank songs: MIDI (.mid/.midi) or UltraStar (.txt) files, or folders of them
-uv run singfit rank voice.json songs/ --top 20
-uv run singfit rank voice.json songs/ --json > ranking.json
+git clone https://github.com/NicolasDue/Singing-Thing.git
+cd Singing-Thing
+uv sync --extra separate --extra ml    # once: the packages that prepare songs (large)
+mkdir -p songs/source                  # put recordings here: "My Song.flac", .mp3, .m4a...
+make                                   # prepare new or changed songs, then open the karaoke
 ```
 
-`rank` options: `--sort best|original` picks the ranking (see below), `--max-shift N` limits transposition (default 24 semitones, since song files often store the melody an octave away from where it is sung), `--track` picks
-the melody track in MIDI files (index or name; by default a track named like "vocal" or
-"melody" is used, else the most monophonic one), `--config FILE` overrides settings.
+Wear headphones, allow the microphone, pick a song and press Start. The first time, the page
+asks you to [set your mic delay](#mic-delay).
 
-### Recording tips
+To hear the lyrics of songs you have no text for, and for better notes, also install the
+[trained models](#trained-models). Without them, put the lyrics next to the recording as
+`My Song.txt`.
 
-The profile only knows what your recordings show.
+**Without preparing anything**, the karaoke also plays karaoke MIDI (`.mid`) and UltraStar
+(`.txt`) files, with a guide tone in place of the music. Plain `uv sync` is enough for that:
 
-- Sing at least a minute in total; several minutes is better.
-- Include your lowest and highest notes you can sing comfortably, a few long held notes, one
-  long phrase on one breath, and something quick. Scales, arpeggios and songs you know all work.
-- Record solo voice in a quiet room. Backing music is not supported.
-
-## Reading the output
-
-| Column | Meaning |
-|---|---|
-| Score | Overall ease, 0 (very hard) to 100 (effortless), in the song's best key |
-| Shift | Transposition to apply to the file, in semitones |
-| Sung range | The notes you would sing at that shift. `!n` means n notes are outside your measured range |
-| Orig. key | The score if you don't change key and only move by whole octaves, i.e. singing along with the record |
-| Range | Time spent outside your measured range |
-| Tess. | Tessitura: how much of the song sits where you rarely sing, or where your pitch control gets shaky |
-| Holds | Long held notes at uncomfortable pitches |
-| Span | How wide the melody is, compared with your comfortable range (free) and your full range (hardest) |
-| Leaps | Intervals larger than the ones you demonstrated |
-| Speed | Notes faster than you demonstrated |
-| Breath | Phrases longer than your longest phrase on one breath |
-
-Range, tessitura and holds depend on the key; the others do not.
-
-`--sort original` ranks by the original-key score instead and shows its breakdown; the
-best-key score moves to a single column.
-
-Comfort is learned from where you actually spend your singing time: a pitch you rarely sing
-counts as less comfortable, even if it is inside your range. That only holds if you sang in
-keys you chose yourself. If you sang along with the original records, the time per pitch
-reflects those songs' keys instead, so turn it off; comfort then comes from your measured
-range and pitch steadiness:
-
-```toml
-[scoring]
-comfort_from_usage = false
+```sh
+uv run singfit karaoke path/to/songs
 ```
 
-UltraStar files often store the melody in an arbitrary octave, so read the shift together with
-the sung range.
+To sing on a computer without Python, build the [desktop app](#desktop-app).
 
-## Karaoke practice
-
-```
-singfit karaoke songs/catalog/vocals --profile voice.json
-```
-
-Opens a page in your browser (served from your own machine) with a song picker. It shows the
-melody as scrolling bars, the lyrics when the file has them, and the pitch of your microphone
-as a line drawn over the bars, with a ball at its tip that dims and stays in place while you
-are not heard. The line is green within half a semitone of the note, amber within a
-semitone, red beyond. The header shows the note you are singing, whether you are flat or
-sharp, and your pitch score.
-
-Pitch is scored note by note: each note is judged by the middle (median) pitch you sang on it,
-in full within a quarter of a semitone, nothing from three quarters, in proportion between. A
-voice glides into a note and wavers on it, the original singer's too, so the score does not ask
-you to sit on the bar at every moment; the colours of the line still show every moment.
-
-For a song prepared from a recording, "the note" is the pitch the original singer actually
-sings on it, which can be up to a semitone off the written whole-semitone note (records and
-singers are rarely exactly in tune with a piano); the bars are drawn there. And only the part
-of each note in which the original singer's pitch can be heard counts: consonants and
-breath have none, for them as for you. Both are measured with the page's own pitch detector,
-run on the isolated original voice when the karaoke starts.
-
-- **Song**: type in the box at the top left (or press `/`) to search. Each word typed counts
-  where it matches best: the song's name weighs most, then the artist, then the lyrics, so a
-  line you remember finds a song whose title you forgot (the matching line is shown under it).
-  Words sung in the order typed count more. ↑ / ↓ and Enter pick, Esc closes. Each song shows
-  its symbol and, once you have finished it, your best score and how many times you sang it.
-  The song open when you left is open when you come back.
-- **Options** (bottom right) holds what is set once and left alone: Pitch line, Any octave,
-  Song theme, Visualizer, Cat mode, the mic delay with **Calibrate**, the delay of another screen
-  with **Sync**, and the list of keys.
-- **Visualizer** (on by default): the music drives a MilkDrop visualizer (Winamp's, as
-  [Butterchurn](https://github.com/jberg/butterchurn) runs it in the browser) behind the
-  notes, barely visible, starting at the first Start. A random classic preset per song, blending
-  into another every 45 s. The button turns it off.
-- **Song theme**: songs prepared with `--theme` (or `make themes`) have their own colours, an
-  emoji that rides your voice as the cat does in cat mode, and a visualizer mood: targets for
-  how bright, fast-moving and colourful the presets are and which hue, how long each stays, and
-  a wildcard share of picks from any preset. Presets are still picked at random, but each is
-  weighed by how close its measured looks (`karaoke/preset_traits.json`, from
-  `bench/preset_traits.js`) are to the targets, so a dark song mostly gets dim, slow ones with
-  the odd surprise. The button (with the emoji) turns the theme off; cat mode wins over its
-  colours. Mistral chooses it in two steps, each given the song's name and all its lyrics
-  (`theme_provider = "anthropic"` in `[songs]` sends them to Claude Haiku): first a short
-  reading of the song (what it is about, its stance and feeling, and the surface reading that
-  would get it wrong), then the colours, the visualizer mood and last the symbol, designed
-  from that reading and told which symbols the other songs already have, so that each gets its
-  own. The reading is kept beside the theme;
-  the colours are checked for readable contrast before they are kept, in
-  `songs/generated/Song.theme.json` (edit it by hand, or delete it to ask again). Mistral needs
-  `MISTRAL_API_KEY`; Claude needs `uv sync --extra theme` and credentials: `ant auth login`, or
-  an `ANTHROPIC_API_KEY`. `make themes` reads either key from the macOS Keychain (services
-  `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`). `theme = true` in `[songs]` does it on every `prepare`.
-- **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
-  `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,
-  and "Your best key" jumps to the easiest key.
-- **Blind mode** (the button in the bottom row): sing from memory. The notes, the pitch line, the
-  volume and the rhythm marks are hidden, as are the countdowns and the tuner's needle; the lyrics
-  stay. Your own voice is drawn in the theme's accent colour, turning green while you are on
-  the note (within half a semitone) and, in the loudness lane, while your volume follows the
-  singer's (within 3 dB, your usual level taken out): hitting is felt as it happens, but how far
-  off you are is still not shown. A note is shown only once it is behind the playhead, and only if you sang it too far
-  off: its pitch when your pitch on it earns less than half credit (half a semitone off), the
-  singer's volume over it when yours was more than 5 dB from it (your usual level taken out, once
-  you have been heard for 5 s). Each shows only itself, and a note you did not sing shows
-  nothing. A note longer than a second is judged from its first second on. The rhythm is still
-  scored but never shown: its measure has to get better first. Blind takes have their own bests
-  and charts (`"blind": true` in the scores file), turning the mode on or off starts the score
-  again, and a replay shows everything.
-- **Guide**: a synthetic tone plays the melody. Wear headphones, or the microphone hears the
-  guide and scores it as you. Set it to 0 to sing unaccompanied.
-- **Broadcast voice** (bottom row): plays your microphone out loud with the music, through the
-  computer's sound output, with its own volume. It is off each time the page opens, and silent
-  during a replay or a calibration. You hear yourself late by the mic delay, so it suits wired
-  or built-in sound better than Bluetooth. With speakers, keep the microphone away from them:
-  it can howl (a limiter holds it down), and the microphone hears the speakers as well as you,
-  which can upset the scores.
-- **Any octave**: on by default, so singing an octave below the melody counts as right.
-- **Pitch line** (on by default, for songs prepared from a recording; the button turns it off): the target becomes the original singer's
-  pitch as it moves, slides and bends included, drawn as a line with the notes faint behind it,
-  in place of level bars. A note is still judged whole, but against the line: by the middle
-  (median) distance between your pitch and the line over the note, in full within a quarter of
-  a semitone, nothing from three quarters. The whole note may sit up to 20 ms early or late on
-  the line; holding a level pitch through a slide is off it. Where the line cannot be trusted
-  (little pitch heard in a note, or a pitch far from the note: another voice, an instrument) it
-  is level at the note. The line comes from RMVPE, or from the page's own detector without its
-  weights. Both pitch scores are worked out whichever is shown, so the button only switches
-  what you see, and both are saved with the take (`pitch_notes`, `pitch_line`; `pitch` is the
-  one shown).
-- **Effects** (under Options: None, Low, Medium, High, CRAZY; Medium to begin with): the
-  setting is one number that multiplies every effect below (0, 0.45, 1, 1.7, 3), and the less
-  essential ones wait for a higher setting. Low: a few sparks, the sung word lifting, line
-  scores, the visualizer coming forward. Medium adds the rings, beat flashes, count-in, the
-  symbol behind the notes, the slides and jumps, and the celebration. High is all of it
-  stronger, with the notes jolting on the beat and visualizer presets changing sooner. CRAZY
-  adds rainbow sparks, bursts on every beat, a spinning symbol, colours going round, and a
-  visualizer that takes over the page. The page answers how you sing. A "heat" from 0
-  to 1 follows how close to the pitch you have been lately (up over about 2.5 s on pitch, down
-  over 4 s off it), and everything moves with it without steps: sparks fly from your voice
-  (more the closer you are and the hotter it is, with the odd copy of the song's symbol when
-  hot), your symbol and its halo grow, and the visualizer comes forward, up to 2.6 times its
-  faint resting strength. The visualizer also moves with your voice, not only the music. As
-  each lyric line ends its pitch score pops up beside the playhead, coloured from off through
-  close to right. A new best on a song rains its symbol over the results, and the score counts
-  up to itself. A ring opens from each note you sang as it ends, as large and clear as the
-  note's credit. The word being sung lifts and glows. The page's edges glow in the song's accent
-  colour, a little with the heat and in a flash on each beat (a jump of the music's low end
-  over its recent level). After a silence of 7 s or more in the lyrics, a new part of the
-  song, the visualizer changes preset. The sparks take their manner from the mood the theme
-  gave the visualizer: fast songs scatter them wide and short-lived, slow ones let them linger;
-  in bright songs they rise, in dark ones they fall; colourful songs tint some around their hue.
-  A note held on pitch charges a ring around you, wider the longer you hold it. A line's score
-  pops with a burst of sparks, as many as the line earned. After a break, 3, 2, 1 counts you
-  into the next line. The song's symbol sits huge and barely there behind the notes, breathing
-  with the beat, and the visualizer comes forward on each beat too. The score in the header
-  jumps when it goes up, and each lyric line slides in.
-- **Cat mode**: the colours of the 🐈 emoji (cream, its yellow coat for the notes, brown for
-  what you hit, orange for close, its dark nose for off), and a 🐱 at the tip of your voice.
-- Keys: space plays and pauses, ←/→ skip 5 s, ↑/↓ change key, F flags a wrong spot, `/`
-  searches. They go on working after a click on a button or a slider.
-
-Lyrics come from karaoke MIDI files (lyric or text events) and UltraStar files; other files
-show the notes only. There is no backing track, only the guide tone. Use Chrome, Edge,
-Firefox or Safari and allow microphone access when asked.
-
-### With the real music
+## Adding songs
 
 Song files live in two folders, and the difference matters:
 
@@ -240,17 +67,11 @@ with Whisper (large-v3-turbo, run on your machine), makes lines of them, and tim
 by listening to the voice, as it does given lyrics; lines are split where the singer rests.
 Heard lyrics have mistakes (on JamendoLyrics, 79% of the sung words are found and 84% of the words found are right; with the lyrics given, every word is), so the plain lines are also written to
 `songs/generated/Song.heard.txt`: correct them, save the file as `songs/source/Song.txt`, and
-the next `prepare` uses your lyrics. This needs `uv sync --extra ml` and Whisper's weights in
+the next `prepare` uses your lyrics. This needs the `ml` extra and Whisper's weights in
 `~/.cache/singfit/models/whisper-large-v3-turbo`; without them, the song has no lyrics.
 `transcribe = false` in `[songs]` turns it off.
 
-Then, from the project folder:
-
-```
-uv sync --extra separate          # once: installs the separation packages (large)
-make                              # prepare new or changed songs, then open the karaoke
-```
-
+Then run `make` in the project folder: it prepares new or changed songs and opens the karaoke.
 `make prepare` and `make sing` do the two steps on their own. They pass `voice.json` and
 `singfit.toml` when those files exist. The full commands are `singfit prepare` and
 `singfit karaoke songs/generated`.
@@ -356,19 +177,71 @@ Once it is clear what is right at a flagged spot, it becomes a check in `bench/f
 that every later change to the processing is tested against it (`uv run python
 bench/flags.py`). Fixes are made to the processing for all songs, never for one song.
 
-### After a song: score, progress, replay
+## Singing
 
-When a song reaches its end, a panel shows your score for it: the average of on pitch, on time
-and flow (whichever were measured). Dynamics is shown and saved beside it, not counted in it
-yet, while it is new. The result is saved to `~/.singfit/scores.jsonl`, unless
-less than half of the song was played through. Two line charts show progress: this song each
-time you finished it, and the average score of all songs for each day.
+`make sing` opens the karaoke with every prepared song, on a page served from your own machine.
+Use Chrome, Edge, Firefox or Safari and allow microphone access when asked.
 
-**Watch replay** plays the song again with your recorded voice over the music, while the
-notes, the lyrics and the line of what you sang scroll by as they did. "Your voice" and
-"Music" set the mix; you can pause and seek. Your voice is kept in the page's memory only,
-for the last time through the current song; nothing is written to disk or sent anywhere.
-Use headphones while singing, or the recording will contain the music too.
+The page shows the melody as scrolling bars, the lyrics when the song has them, and the pitch
+of your microphone as a line drawn over the bars, with a ball at its tip that dims and stays in
+place while you are not heard. The line is green within half a semitone of the note, amber
+within a semitone, red beyond. The header shows the note you are singing, whether you are flat
+or sharp, and your pitch score.
+
+For MIDI and UltraStar files, lyrics come from the file (lyric or text events in a MIDI); files
+without them show the notes only. They have no backing track, only the guide tone.
+
+### Controls
+
+- **Song**: type in the box at the top left (or press `/`) to search. Each word typed counts
+  where it matches best: the song's name weighs most, then the artist, then the lyrics, so a
+  line you remember finds a song whose title you forgot (the matching line is shown under it).
+  Words sung in the order typed count more. ↑ / ↓ and Enter pick, Esc closes. Each song shows
+  its symbol and, once you have finished it, your best score and how many times you sang it.
+  The song open when you left is open when you come back.
+- **Options** (bottom right) holds what is set once and left alone: Pitch line, Any octave,
+  Song theme, Visualizer, Cat mode, the mic delay with **Calibrate**, the delay of another screen
+  with **Sync**, and the list of keys.
+- **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
+  `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,
+  and "Your best key" jumps to the easiest key.
+- **Guide**: a synthetic tone plays the melody. Wear headphones, or the microphone hears the
+  guide and scores it as you. Set it to 0 to sing unaccompanied.
+- **Broadcast voice** (bottom row): plays your microphone out loud with the music, through the
+  computer's sound output, with its own volume. It is off each time the page opens, and silent
+  during a replay or a calibration. You hear yourself late by the mic delay, so it suits wired
+  or built-in sound better than Bluetooth. With speakers, keep the microphone away from them:
+  it can howl (a limiter holds it down), and the microphone hears the speakers as well as you,
+  which can upset the scores.
+- **Any octave**: on by default, so singing an octave below the melody counts as right.
+- Keys: space plays and pauses, ←/→ skip 5 s, ↑/↓ change key, F flags a wrong spot, `/`
+  searches. They go on working after a click on a button or a slider.
+
+### Pitch
+
+Pitch is scored note by note: each note is judged by the middle (median) pitch you sang on it,
+in full within a quarter of a semitone, nothing from three quarters, in proportion between. A
+voice glides into a note and wavers on it, the original singer's too, so the score does not ask
+you to sit on the bar at every moment; the colours of the line still show every moment.
+
+For a song prepared from a recording, "the note" is the pitch the original singer actually
+sings on it, which can be up to a semitone off the written whole-semitone note (records and
+singers are rarely exactly in tune with a piano); the bars are drawn there. And only the part
+of each note in which the original singer's pitch can be heard counts: consonants and
+breath have none, for them as for you. Both are measured with the page's own pitch detector,
+run on the isolated original voice when the karaoke starts.
+
+**Pitch line** (on by default, for songs prepared from a recording; the button turns it off): the target becomes the original singer's
+pitch as it moves, slides and bends included, drawn as a line with the notes faint behind it,
+in place of level bars. A note is still judged whole, but against the line: by the middle
+(median) distance between your pitch and the line over the note, in full within a quarter of
+a semitone, nothing from three quarters. The whole note may sit up to 20 ms early or late on
+the line; holding a level pitch through a slide is off it. Where the line cannot be trusted
+(little pitch heard in a note, or a pitch far from the note: another voice, an instrument) it
+is level at the note. The line comes from RMVPE, or from the page's own detector without its
+weights. Both pitch scores are worked out whichever is shown, so the button only switches
+what you see, and both are saved with the take (`pitch_notes`, `pitch_line`; `pitch` is the
+one shown).
 
 ### Timing and flow
 
@@ -409,7 +282,96 @@ the roll, a note is also drawn taller the louder the singer sings it (full heigh
 their usual level, half at 9 dB under).
 Songs without an isolated voice (MIDI, UltraStar) have no dynamics score.
 
-**Mic delay.** Your voice reaches the page late: headphones and microphone both add delay, and
+### After a song: score, progress, replay
+
+When a song reaches its end, a panel shows your score for it: the average of on pitch, on time
+and flow (whichever were measured). Dynamics is shown and saved beside it, not counted in it
+yet, while it is new. The result is saved to `~/.singfit/scores.jsonl`, unless
+less than half of the song was played through. Two line charts show progress: this song each
+time you finished it, and the average score of all songs for each day.
+
+**Watch replay** plays the song again with your recorded voice over the music, while the
+notes, the lyrics and the line of what you sang scroll by as they did. "Your voice" and
+"Music" set the mix; you can pause and seek. Your voice is kept in the page's memory only,
+for the last time through the current song; nothing is written to disk or sent anywhere.
+Use headphones while singing, or the recording will contain the music too.
+
+### Blind mode
+
+**Blind mode** (the button in the bottom row): sing from memory. The notes, the pitch line, the
+volume and the rhythm marks are hidden, as are the countdowns and the tuner's needle; the lyrics
+stay. Your own voice is drawn in the theme's accent colour, turning green while you are on
+the note (within half a semitone) and, in the loudness lane, while your volume follows the
+singer's (within 3 dB, your usual level taken out): hitting is felt as it happens, but how far
+off you are is still not shown. A note is shown only once it is behind the playhead, and only if you sang it too far
+off: its pitch when your pitch on it earns less than half credit (half a semitone off), the
+singer's volume over it when yours was more than 5 dB from it (your usual level taken out, once
+you have been heard for 5 s). Each shows only itself, and a note you did not sing shows
+nothing. A note longer than a second is judged from its first second on. The rhythm is still
+scored but never shown: its measure has to get better first. Blind takes have their own bests
+and charts (`"blind": true` in the scores file), turning the mode on or off starts the score
+again, and a replay shows everything.
+
+### Looks
+
+**Visualizer** (on by default): the music drives a MilkDrop visualizer (Winamp's, as
+[Butterchurn](https://github.com/jberg/butterchurn) runs it in the browser) behind the
+notes, barely visible, starting at the first Start. A random classic preset per song, blending
+into another every 45 s. The button turns it off.
+
+**Song theme**: songs prepared with `--theme` (or `make themes`) have their own colours, an
+emoji that rides your voice as the cat does in cat mode, and a visualizer mood: targets for
+how bright, fast-moving and colourful the presets are and which hue, how long each stays, and
+a wildcard share of picks from any preset. Presets are still picked at random, but each is
+weighed by how close its measured looks (`karaoke/preset_traits.json`, from
+`bench/preset_traits.js`) are to the targets, so a dark song mostly gets dim, slow ones with
+the odd surprise. The button (with the emoji) turns the theme off; cat mode wins over its
+colours. Mistral chooses it in two steps, each given the song's name and all its lyrics
+(`theme_provider = "anthropic"` in `[songs]` sends them to Claude Haiku): first a short
+reading of the song (what it is about, its stance and feeling, and the surface reading that
+would get it wrong), then the colours, the visualizer mood and last the symbol, designed
+from that reading and told which symbols the other songs already have, so that each gets its
+own. The reading is kept beside the theme;
+the colours are checked for readable contrast before they are kept, in
+`songs/generated/Song.theme.json` (edit it by hand, or delete it to ask again). Mistral needs
+`MISTRAL_API_KEY`; Claude needs the `theme` extra (`make themes` adds it) and credentials: `ant auth login`, or
+an `ANTHROPIC_API_KEY`. `make themes` reads either key from the macOS Keychain (services
+`ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`). `theme = true` in `[songs]` does it on every `prepare`.
+
+**Effects** (under Options: None, Low, Medium, High, CRAZY; Medium to begin with): the
+setting is one number that multiplies every effect below (0, 0.45, 1, 1.7, 3), and the less
+essential ones wait for a higher setting. Low: a few sparks, the sung word lifting, line
+scores, the visualizer coming forward. Medium adds the rings, beat flashes, count-in, the
+symbol behind the notes, the slides and jumps, and the celebration. High is all of it
+stronger, with the notes jolting on the beat and visualizer presets changing sooner. CRAZY
+adds rainbow sparks, bursts on every beat, a spinning symbol, colours going round, and a
+visualizer that takes over the page. The page answers how you sing. A "heat" from 0
+to 1 follows how close to the pitch you have been lately (up over about 2.5 s on pitch, down
+over 4 s off it), and everything moves with it without steps: sparks fly from your voice
+(more the closer you are and the hotter it is, with the odd copy of the song's symbol when
+hot), your symbol and its halo grow, and the visualizer comes forward, up to 2.6 times its
+faint resting strength. The visualizer also moves with your voice, not only the music. As
+each lyric line ends its pitch score pops up beside the playhead, coloured from off through
+close to right. A new best on a song rains its symbol over the results, and the score counts
+up to itself. A ring opens from each note you sang as it ends, as large and clear as the
+note's credit. The word being sung lifts and glows. The page's edges glow in the song's accent
+colour, a little with the heat and in a flash on each beat (a jump of the music's low end
+over its recent level). After a silence of 7 s or more in the lyrics, a new part of the
+song, the visualizer changes preset. The sparks take their manner from the mood the theme
+gave the visualizer: fast songs scatter them wide and short-lived, slow ones let them linger;
+in bright songs they rise, in dark ones they fall; colourful songs tint some around their hue.
+A note held on pitch charges a ring around you, wider the longer you hold it. A line's score
+pops with a burst of sparks, as many as the line earned. After a break, 3, 2, 1 counts you
+into the next line. The song's symbol sits huge and barely there behind the notes, breathing
+with the beat, and the visualizer comes forward on each beat too. The score in the header
+jumps when it goes up, and each lyric line slides in.
+
+**Cat mode**: the colours of the 🐈 emoji (cream, its yellow coat for the notes, brown for
+what you hit, orange for close, its dark nose for off), and a 🐱 at the tip of your voice.
+
+### Mic delay
+
+Your voice reaches the page late: headphones and microphone both add delay, and
 Bluetooth can add 0.2 s. Timing can only be judged once that delay is known, so the first time
 you press Start the page asks you to set it:
 
@@ -443,7 +405,9 @@ rows after every calibration, and the page uses it to set the delay again every 
 The − / + buttons and **Fix mic delay** add a correction on top, kept per pair of devices.
 Delete the file to start over.
 
-**Another screen.** If you watch the page on another device (a TV, a cast or a shared screen)
+### Another screen
+
+If you watch the page on another device (a TV, a cast or a shared screen)
 while the music plays from here, the picture arrives late. **Sync** under **Options** measures
 by how much, with the same test as the mic delay but a silent flash in place of the click: watch
 the circle on the other screen, and say "ta" when it lights up after 3, 2, 1. The microphone's
@@ -480,7 +444,80 @@ you put them there. The songs are not part of the app; the recordings are not ou
 The app is not signed. The first time, macOS wants it allowed under System Settings > Privacy &
 Security (**Open Anyway**), and Windows shows SmartScreen (**More info**, **Run anyway**).
 
-## Checking a sing-along against the melody
+## Songs that suit your voice
+
+singfit can profile your singing voice from recordings of you, then rank songs by how easy they
+would be for you to sing, each with its best transposition and a score breakdown. This part is
+a prototype: it uses pitch and timing only, not timbre.
+
+With a profile saved as `voice.json` in the project folder, `make sing` also offers "Your
+octave" and "Your best key" for every song.
+
+```sh
+# 1. Build your profile from recordings of you singing (solo voice, any common audio format)
+uv run singfit profile take1.wav take2.m4a -o voice.json
+
+# 2. Look at it
+uv run singfit show voice.json
+
+# 3. Rank songs: MIDI (.mid/.midi) or UltraStar (.txt) files, or folders of them
+uv run singfit rank voice.json songs/ --top 20
+uv run singfit rank voice.json songs/ --json > ranking.json
+```
+
+`rank` options: `--sort best|original` picks the ranking (see below), `--max-shift N` limits transposition (default 24 semitones, since song files often store the melody an octave away from where it is sung), `--track` picks
+the melody track in MIDI files (index or name; by default a track named like "vocal" or
+"melody" is used, else the most monophonic one), `--config FILE` overrides settings.
+
+`uv run singfit demo` tries it without real data: it synthesises a singer with a known range,
+profiles their "recordings", ranks six demo songs that are each hard in a different way, and
+checks the expected outcomes. Add `--keep DIR` to keep the generated audio and song files.
+
+### Recording tips
+
+The profile only knows what your recordings show.
+
+- Sing at least a minute in total; several minutes is better.
+- Include your lowest and highest notes you can sing comfortably, a few long held notes, one
+  long phrase on one breath, and something quick. Scales, arpeggios and songs you know all work.
+- Record solo voice in a quiet room. Backing music is not supported.
+
+### Reading the output
+
+| Column | Meaning |
+|---|---|
+| Score | Overall ease, 0 (very hard) to 100 (effortless), in the song's best key |
+| Shift | Transposition to apply to the file, in semitones |
+| Sung range | The notes you would sing at that shift. `!n` means n notes are outside your measured range |
+| Orig. key | The score if you don't change key and only move by whole octaves, i.e. singing along with the record |
+| Range | Time spent outside your measured range |
+| Tess. | Tessitura: how much of the song sits where you rarely sing, or where your pitch control gets shaky |
+| Holds | Long held notes at uncomfortable pitches |
+| Span | How wide the melody is, compared with your comfortable range (free) and your full range (hardest) |
+| Leaps | Intervals larger than the ones you demonstrated |
+| Speed | Notes faster than you demonstrated |
+| Breath | Phrases longer than your longest phrase on one breath |
+
+Range, tessitura and holds depend on the key; the others do not.
+
+`--sort original` ranks by the original-key score instead and shows its breakdown; the
+best-key score moves to a single column.
+
+Comfort is learned from where you actually spend your singing time: a pitch you rarely sing
+counts as less comfortable, even if it is inside your range. That only holds if you sang in
+keys you chose yourself. If you sang along with the original records, the time per pitch
+reflects those songs' keys instead, so turn it off; comfort then comes from your measured
+range and pitch steadiness:
+
+```toml
+[scoring]
+comfort_from_usage = false
+```
+
+UltraStar files often store the melody in an arbitrary octave, so read the shift together with
+the sung range.
+
+### Checking a sing-along against the melody
 
 If you recorded yourself singing along with the record, you can measure how closely you
 followed the melody file:
@@ -498,7 +535,19 @@ as "not measurable" instead. The result is not used in the ranking yet.
 ## Settings
 
 Every threshold and weight has a default in `src/singfit/config.py` and can be overridden with
-a TOML file:
+a TOML file; `make` uses `singfit.toml` when it exists. How `prepare` finds the notes of a
+recording:
+
+```toml
+[songs]
+note_model = "some"     # the trained note extractor; "pyin" for pitch tracking and rules
+min_sung_chance = 0.1   # drop notes where the learned gate hears no lyrics sung; 0 keeps them
+min_voice_share = 0.5   # drop notes where an instrument drowns out any voice; 0 keeps them
+note_filter = true      # the learned note filter picks soft notes; false: a fixed level threshold
+retune = true           # move notes to the pitch two pitch trackers both hear in the voice
+```
+
+How songs are ranked:
 
 ```toml
 [scoring]
@@ -512,31 +561,21 @@ leaps = 0.1
 breath = 0.1
 ```
 
-How `prepare` finds the notes of a recording:
-
-```toml
-[songs]
-note_model = "some"     # the trained note extractor; "pyin" for pitch tracking and rules
-min_sung_chance = 0.1   # drop notes where the learned gate hears no lyrics sung; 0 keeps them
-min_voice_share = 0.5   # drop notes where an instrument drowns out any voice; 0 keeps them
-note_filter = true      # the learned note filter picks soft notes; false: a fixed level threshold
-retune = true           # move notes to the pitch two pitch trackers both hear in the voice
-```
-
 Scoring assumes some minimum ability even when your recordings don't show it (0.2 s notes,
 7-semitone leaps, 5 s phrases), so a profile made only from slow songs doesn't rank every fast
 song as hard. These floors are settings too.
 
 ## Limits
 
-- The score is a heuristic and has not been validated against real singers. The weights are
-  first guesses; tune them against songs you already know are easy or hard for you.
-- If you never sing high in your recordings, the profile assumes you can't.
-- MIDI files need the vocal melody on one track. Melodies that cannot be a sung line are
-  skipped (fewer than 4 different pitches, or wider than two octaves); a few stray notes far
-  outside the melody are dropped with a warning.
+- The notes and the heard lyrics are automatic transcriptions: expect some wrong or missing ones.
 - UltraStar duets use singer 1 only; freestyle and rap notes are ignored; relative mode is not
   supported.
+- MIDI files need the vocal melody on one track. When ranking, melodies that cannot be a sung
+  line are skipped (fewer than 4 different pitches, or wider than two octaves); a few stray
+  notes far outside the melody are dropped with a warning.
+- The ranking score is a heuristic and has not been validated against real singers. The weights
+  are first guesses; tune them against songs you already know are easy or hard for you.
+- If you never sing high in your recordings, the profile assumes you can't.
 
 ## Development
 
@@ -563,11 +602,12 @@ The JamendoLyrics benchmark needs the dataset in `~/.cache/singfit/bench/jamendo
 (`git clone https://github.com/f90/jamendolyrics`; that copy is the deprecated version, the
 maintained one is on Hugging Face as `jamendolyrics/jamendolyrics`).
 
-Code layout and design decisions are in `DESIGN.md`. In short: `audio/` turns recordings into
-notes, `voice/` builds the profile, `songs/` parses song files, `scoring/` ranks, `synth/`
-makes the demo. Pitch trackers, song parsers, profile feature groups and score components each
-sit behind a small protocol with a registry, so timbre can be added as one more feature group
-and one more score component.
+Code layout and design decisions are in `DESIGN.md`. In short: `songs/` prepares songs and
+parses song files, `karaoke/` is the page, its server and the lyrics' timing, `audio/` turns
+recordings into notes, `voice/` builds the profile, `scoring/` ranks, `synth/` makes the demo.
+Pitch trackers, song parsers, profile feature groups and score components each sit behind a
+small protocol with a registry, so timbre can be added as one more feature group and one more
+score component.
 
 ## License
 
